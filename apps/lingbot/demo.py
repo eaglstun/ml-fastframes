@@ -452,6 +452,10 @@ async def preload(app, size):
     try:
         await app._call("start", prompt=example["prompt"], seed=0,
                         image=prepare_image(example["path"].read_bytes(), size), size=list(size))
+        # Visit every cache length once: on a fresh RTX PRO 6000 the first chunks took 1.1-1.4 s against a
+        # 0.6 s steady state, and the first visitor after a cold start shouldn't be the one who pays it.
+        for action in ("idle", "forward", "yaw_left", "forward", "right", "yaw_right", "backward", "idle"):
+            await app._call("step", action=action)
         await app._call("stop")
     except Exception:
         LOGGER.exception("Preload failed")
