@@ -7,8 +7,8 @@ import os
 
 import torch
 
-__all__ = ["default_device", "device_name", "f64_device", "limit_mps_memory", "on_mps", "release_mps_cache",
-           "synchronize"]
+__all__ = ["cudnn_attention", "default_device", "device_name", "f64_device", "limit_mps_memory", "on_mps",
+           "release_mps_cache", "synchronize"]
 
 
 def default_device():
@@ -73,3 +73,17 @@ def release_mps_cache(device):
     if torch.device(device).type == "mps":
         torch.mps.synchronize()
         torch.mps.empty_cache()
+
+
+def cudnn_attention():
+    """``sdpa_kernel`` context for CUDA attention: cuDNN first, then flash, then memory-efficient.
+
+    Every released result used cuDNN attention, and with ``set_priority`` PyTorch still picks it whenever it
+    can run it, so those paths are unchanged (bit-identical, verified on an RTX PRO 6000). Where it can't
+    (a GPU, build or shape cuDNN attention doesn't cover, or ``torch.backends.cuda.enable_cudnn_sdp(False)``)
+    this falls back instead of raising "No viable backend for scaled_dot_product_attention".
+    """
+    from torch.nn.attention import SDPBackend, sdpa_kernel
+
+    return sdpa_kernel([SDPBackend.CUDNN_ATTENTION, SDPBackend.FLASH_ATTENTION, SDPBackend.EFFICIENT_ATTENTION],
+                       set_priority=True)
