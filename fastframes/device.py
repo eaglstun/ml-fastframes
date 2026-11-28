@@ -79,9 +79,14 @@ def cudnn_attention():
     """``sdpa_kernel`` context for CUDA attention: cuDNN first, then flash, then memory-efficient.
 
     Every released result used cuDNN attention, and with ``set_priority`` PyTorch still picks it whenever it
-    can run it, so those paths are unchanged (bit-identical, verified on an RTX PRO 6000). Where it can't
-    (a GPU, build or shape cuDNN attention doesn't cover, or ``torch.backends.cuda.enable_cudnn_sdp(False)``)
-    this falls back instead of raising "No viable backend for scaled_dot_product_attention".
+    can run it. Where it can't (a GPU, build, dtype or shape cuDNN attention doesn't cover) this falls back
+    instead of raising "No available kernel". Note an explicit ``sdpa_kernel`` overrides the global
+    ``torch.backends.cuda.enable_*_sdp`` flags, so those don't select a backend here.
+
+    Verified on an RTX PRO 6000 (torch 2.9.1+cu128): bit-identical to the cuDNN-only context on LingBot's
+    shapes, eager and under ``torch.compile(fullgraph=True)``; a 45-frame LingBot generation bit-identical
+    before/after; compiled latency.py 570 ms/chunk (566 before); fp32, which cuDNN rejects, now falls back;
+    the whole pipeline on flash/memory-efficient alone completes and looks the same (32-41 dB vs cuDNN).
     """
     from torch.nn.attention import SDPBackend, sdpa_kernel
 
