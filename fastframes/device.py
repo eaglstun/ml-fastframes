@@ -7,8 +7,8 @@ import os
 
 import torch
 
-__all__ = ["default_device", "device_name", "f64_device", "limit_mps_memory", "on_mps", "release_mps_cache",
-           "synchronize"]
+__all__ = ["cudnn_attention", "default_device", "device_name", "f64_device", "limit_mps_memory", "on_mps",
+           "release_mps_cache", "synchronize"]
 
 
 def default_device():
@@ -73,3 +73,22 @@ def release_mps_cache(device):
     if torch.device(device).type == "mps":
         torch.mps.synchronize()
         torch.mps.empty_cache()
+
+
+def cudnn_attention():
+    """``sdpa_kernel`` context for CUDA attention: cuDNN first, then flash, then memory-efficient.
+
+    Every released result used cuDNN attention, and with ``set_priority`` PyTorch still picks it whenever it
+    can run it. Where it can't (a GPU, build, dtype or shape cuDNN attention doesn't cover) this falls back
+    instead of raising "No available kernel". Note an explicit ``sdpa_kernel`` overrides the global
+    ``torch.backends.cuda.enable_*_sdp`` flags, so those don't select a backend here.
+
+    Verified on an RTX PRO 6000 (torch 2.9.1+cu128): bit-identical to the cuDNN-only context on LingBot's
+    shapes, eager and under ``torch.compile(fullgraph=True)``; a 45-frame LingBot generation bit-identical
+    before/after; compiled latency.py 570 ms/chunk (566 before); fp32, which cuDNN rejects, now falls back;
+    the whole pipeline on flash/memory-efficient alone completes and looks the same (32-41 dB vs cuDNN).
+    """
+    from torch.nn.attention import SDPBackend, sdpa_kernel
+
+    return sdpa_kernel([SDPBackend.CUDNN_ATTENTION, SDPBackend.FLASH_ATTENTION, SDPBackend.EFFICIENT_ATTENTION],
+                       set_priority=True)
