@@ -45,6 +45,9 @@ nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader
 if [ ! -d "$ROOT/.git" ]; then
   git clone -q --depth 1 --branch "$FF_REF" "$FF_REPO" "$ROOT" 2>/dev/null \
     || { git clone -q "$FF_REPO" "$ROOT" && git -C "$ROOT" checkout -q "$FF_REF"; }
+else
+  # FlashBoot can hand back a previous worker's disk: update it, or a push never reaches production
+  git -C "$ROOT" fetch -q --depth 1 origin "$FF_REF" && git -C "$ROOT" checkout -q --force FETCH_HEAD
 fi
 cd "$ROOT"
 log "code at $(git rev-parse --short HEAD)"
