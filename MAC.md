@@ -103,11 +103,11 @@ match the eager operations bit for bit.
 
 On the M4 Max 64 GB (`779e25c` baseline, nine alternating warm samples per path):
 
-| Operation | FastFrames-S (`H=12`) | FastFrames-L (`H=40`) |
-| --- | ---: | ---: |
-| `store` (1,560 tokens) | 1.062 → 0.261 ms | 0.960 → 0.240 ms |
-| `_attended`, frame 10 (15,600 cached) | 1.392 → 0.356 ms | 4.062 → 0.791 ms |
-| `_attended`, frame 20 (31,200 cached) | 2.487 → 0.520 ms | 8.090 → 1.411 ms |
+| Operation                             | FastFrames-S (`H=12`) | FastFrames-L (`H=40`) |
+| ------------------------------------- | --------------------: | --------------------: |
+| `store` (1,560 tokens)                |      1.062 → 0.261 ms |      0.960 → 0.240 ms |
+| `_attended`, frame 10 (15,600 cached) |      1.392 → 0.356 ms |      4.062 → 0.791 ms |
+| `_attended`, frame 20 (31,200 cached) |      2.487 → 0.520 ms |      8.090 → 1.411 ms |
 
 At frame 20 on `H=40`, `_attended` driver memory stayed at 1.07 GB with the shared scratch buffer
 versus growing from 1.07 GB to 2.15 GB per tensor on the eager path. Real `Wan2.1-T2V-1.3B` block
@@ -591,14 +591,14 @@ allocations (`FASTFRAMES_MPS_DECODER_CONV=native` or `FASTFRAMES_MPS_CONV3D=nati
 
 Measured on the M4 Max 64 GB (`779e25c` baseline, alternating warm samples):
 
-| Decoder workload | Native MPS `conv3d` | Metal depthwise | Speedup |
-| --- | ---: | ---: | ---: |
-| `profile_components.py pixel-decoder` (1 latent frame, 480p) | 46.54 ms | **19.36 ms** | 2.40× |
-| LingBot `StreamingDecoder`, 416×240 (1 chunk) | 49.17 ms | **19.10 ms** | 2.57× |
-| LingBot `StreamingDecoder`, 576×320 (1 chunk) | 80.66 ms | **33.54 ms** | 2.41× |
-| LingBot `StreamingDecoder`, 832×464 (1 chunk) | 171.11 ms | **66.14 ms** | 2.59× |
-| FastFrames-S real 81-frame `decode` | 1000.84 ms | **418.81 ms** | 2.39× |
-| FastFrames-L 81-frame `BridgedPixelDecoder` | 962.72 ms | **412.40 ms** | 2.33× |
+| Decoder workload                                             | Native MPS `conv3d` | Metal depthwise | Speedup |
+| ------------------------------------------------------------ | ------------------: | --------------: | ------: |
+| `profile_components.py pixel-decoder` (1 latent frame, 480p) |            46.54 ms |    **19.36 ms** |   2.40× |
+| LingBot `StreamingDecoder`, 416×240 (1 chunk)                |            49.17 ms |    **19.10 ms** |   2.57× |
+| LingBot `StreamingDecoder`, 576×320 (1 chunk)                |            80.66 ms |    **33.54 ms** |   2.41× |
+| LingBot `StreamingDecoder`, 832×464 (1 chunk)                |           171.11 ms |    **66.14 ms** |   2.59× |
+| FastFrames-S real 81-frame `decode`                          |          1000.84 ms |   **418.81 ms** |   2.39× |
+| FastFrames-L 81-frame `BridgedPixelDecoder`                  |           962.72 ms |   **412.40 ms** |   2.33× |
 
 On real FastFrames-S rollout features (corgi prompt, seed 0), Metal's FP32-accumulated decode is
 slightly closer to a CPU FP32 reference than native MPS `conv3d` (mean PSNR **56.31 dB** vs
@@ -719,10 +719,10 @@ On the M4 Max 64 GB, PyTorch 2.9.1, baseline `974f473`, isolated rotations took 
 times. Each entry is the median of nine synchronized warm samples per path, with alternating order.
 
 | Resolution | DiT, batch 1 (eager → Metal) | Refiner, batch 30 (eager → Metal) |
-| --- | ---: | ---: |
-| 416×240 | 0.553 → 0.152 ms | 17.659 → 0.791 ms |
-| 576×320 | 0.904 → 0.170 ms | 32.450 → 1.329 ms |
-| 832×464 | 1.900 → 0.165 ms | 68.910 → 2.726 ms |
+| ---------- | ---------------------------: | --------------------------------: |
+| 416×240    |             0.553 → 0.152 ms |                 17.659 → 0.791 ms |
+| 576×320    |             0.904 → 0.170 ms |                 32.450 → 1.329 ms |
+| 832×464    |             1.900 → 0.165 ms |                 68.910 → 2.726 ms |
 
 At 832×464, with the full refiner input resident and the allocator cache released, the driver
 reported 2.36 GB before each path and 6.82 GB eager or 2.92 GB Metal with the result live.
@@ -734,10 +734,10 @@ followed four alternating warm-up pairs. Each repeated block wrote the same cach
 reading it. Its output matched exactly at both cache lengths.
 
 | Resolution | 4 cached frames (eager → Metal) | 18 cached frames (eager → Metal) |
-| --- | ---: | ---: |
-| 416×240 | 15.324 → 14.523 ms | 19.457 → 18.627 ms |
-| 576×320 | 34.602 → 33.120 ms | 60.075 → 60.003 ms |
-| 832×464 | 73.208 → 63.455 ms | 184.153 → 176.072 ms |
+| ---------- | ------------------------------: | -------------------------------: |
+| 416×240    |              15.324 → 14.523 ms |               19.457 → 18.627 ms |
+| 576×320    |              34.602 → 33.120 ms |               60.075 → 60.003 ms |
+| 832×464    |              73.208 → 63.455 ms |             184.153 → 176.072 ms |
 
 At 576×320 with the full cache, the difference was within timing noise.
 
@@ -760,22 +760,22 @@ the respective wall-clock medians were 118.324 / 110.474 s and 13.810 / 13.117 s
 Each paired percentage uses that pair's eager time as its denominator.
 
 | Pair | First path | 416×240 eager / Metal (s) | 832×464 eager / Metal (s) |
-| ---: | --- | ---: | ---: |
-| 1 | Eager | 13.710 / 13.011 | 125.295 / 109.977 |
-| 2 | Metal | 13.804 / 13.011 | 113.136 / 103.814 |
-| 3 | Eager | 13.943 / 13.504 | 117.199 / 117.688 |
-| 4 | Metal | 13.223 / 13.188 | 122.773 / 111.006 |
-| 5 | Eager | 13.441 / 13.021 | 119.153 / 110.744 |
-| 6 | Metal | 14.174 / 13.133 | 86.085 / 90.993 |
+| ---: | ---------- | ------------------------: | ------------------------: |
+|    1 | Eager      |           13.710 / 13.011 |         125.295 / 109.977 |
+|    2 | Metal      |           13.804 / 13.011 |         113.136 / 103.814 |
+|    3 | Eager      |           13.943 / 13.504 |         117.199 / 117.688 |
+|    4 | Metal      |           13.223 / 13.188 |         122.773 / 111.006 |
+|    5 | Eager      |           13.441 / 13.021 |         119.153 / 110.744 |
+|    6 | Metal      |           14.174 / 13.133 |           86.085 / 90.993 |
 
 Median chunk generation times in seconds, grouped by the number of latent frames read from the cache.
 
-| Resolution and path | 4 frames | 8 | 12 | 16 | 18, first eviction | 18, steady |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 416×240 eager | 3.182 | 1.890 | 2.048 | 2.149 | 2.228 | 2.249 |
-| 416×240 metal | 3.038 | 1.819 | 1.908 | 2.050 | 2.136 | 2.140 |
-| 832×464 eager | 14.876 | 12.110 | 16.638 | 22.957 | 25.688 | 25.296 |
-| 832×464 metal | 14.978 | 11.861 | 15.701 | 20.705 | 23.379 | 23.192 |
+| Resolution and path | 4 frames |      8 |     12 |     16 | 18, first eviction | 18, steady |
+| ------------------- | -------: | -----: | -----: | -----: | -----------------: | ---------: |
+| 416×240 eager       |    3.182 |  1.890 |  2.048 |  2.149 |              2.228 |      2.249 |
+| 416×240 metal       |    3.038 |  1.819 |  1.908 |  2.050 |              2.136 |      2.140 |
+| 832×464 eager       |   14.876 | 12.110 | 16.638 | 22.957 |             25.688 |     25.296 |
+| 832×464 metal       |   14.978 | 11.861 | 15.701 | 20.705 |             23.379 |     23.192 |
 
 At trained size, the paired median reduction for the sum of the first four chunks was 7.66%,
 and for the final two full-cache chunks it was 7.65%. These reductions were 4.33% and 4.34%
@@ -842,13 +842,13 @@ intermediate buffers. Set `FASTFRAMES_MPS_RMSNORM=eager` to select the eager PyT
 Measured on the M4 Max 64 GB (`779e25c` baseline, nine alternating warm samples for `Q + K + CrossQ`
 per block, ten alternating warm samples after four warm-up pairs for real LingBot block 0):
 
-| Shape / resolution | Isolated `Q+K+CrossQ` (eager → Metal) | Block 0, 4 cached frames | Block 0, 18 cached frames |
-| --- | ---: | ---: | ---: |
-| LingBot 416×240 (`T=1560, D=1536`) | 1.345 → 0.224 ms (6.0×) | 17.149 → 15.944 ms (-7.0%) | 20.992 → 19.642 ms (-6.4%) |
-| LingBot 576×320 (`T=2880, D=1536`) | 2.244 → 0.277 ms (8.1×) | 31.218 → 28.887 ms (-7.5%) | 47.626 → 45.230 ms (-5.0%) |
-| LingBot 832×464 (`T=6032, D=1536`) | 4.266 → 0.404 ms (10.6×) | 73.549 → 69.381 ms (-5.7%) | 164.049 → 159.743 ms (-2.6%) |
-| FastFrames-S (`T=1560, D=1536`) | 1.334 → 0.212 ms (6.3×) | - | - |
-| FastFrames-L (`T=1560, D=5120`) | 3.713 → 0.396 ms (9.4×) | - | - |
+| Shape / resolution                 | Isolated `Q+K+CrossQ` (eager → Metal) |   Block 0, 4 cached frames |    Block 0, 18 cached frames |
+| ---------------------------------- | ------------------------------------: | -------------------------: | ---------------------------: |
+| LingBot 416×240 (`T=1560, D=1536`) |               1.345 → 0.224 ms (6.0×) | 17.149 → 15.944 ms (-7.0%) |   20.992 → 19.642 ms (-6.4%) |
+| LingBot 576×320 (`T=2880, D=1536`) |               2.244 → 0.277 ms (8.1×) | 31.218 → 28.887 ms (-7.5%) |   47.626 → 45.230 ms (-5.0%) |
+| LingBot 832×464 (`T=6032, D=1536`) |              4.266 → 0.404 ms (10.6×) | 73.549 → 69.381 ms (-5.7%) | 164.049 → 159.743 ms (-2.6%) |
+| FastFrames-S (`T=1560, D=1536`)    |               1.334 → 0.212 ms (6.3×) |                          - |                            - |
+| FastFrames-L (`T=1560, D=5120`)    |               3.713 → 0.396 ms (9.4×) |                          - |                            - |
 
 Isolated outputs are deterministic and within at most 1 BF16 ULP of both eager MPS and a CPU FP64
 reference. Over a 93-frame (6-chunk) autoregressive LingBot rollout (example 00, seed 0, four
@@ -978,6 +978,23 @@ Two PyTorch 2.9 MPS traps found on the way (both handled in `apps/lingbot/ipad.p
   sync, so work queued before Python blocks on a socket doesn't start (`Event().record()` commits
   without waiting), and `.to("mps")` from the CPU waits for every queued kernel (111.6 ms behind a
   busy queue, 0.4 ms idle).
+
+## Hosted demo
+
+The same `demo.py` also runs the public World Explorer page (GitHub Pages → a gateway → one RunPod
+serverless GPU). `apps/lingbot/cloud/README.md` has the setup, the runbook and the cost model. Four
+opt-in `demo.py` flags serve it, and leave the Mac demo unchanged when absent:
+
+| Flag             | What it does                                                                                      |
+| ---------------- | ------------------------------------------------------------------------------------------------- |
+| `--examples-dir` | offer the scenes in a directory (`<name>/image.jpg`, `prompt.txt`, `label.txt`)                   |
+| `--public`       | only those scenes, each with its own prompt: no uploads or visitor text on a GPU someone pays for |
+| `--eager`        | CUDA without torch.compile, CUDA graphs or warm-up chunks                                         |
+| `--preload`      | load at startup; `/ping` answers 204 until ready, then 200 (RunPod's load-balancer health check)  |
+
+Single-GPU LingBot at 832×464 on rented CUDA cards (`latency.py`, 2026-11-28): RTX PRO 6000 596 ms eager
+/ 566 ms compiled, H100 SXM 438 / 362 ms, both ~38 GB peak, so 24 GB cards don't fit. Compilation took
+4-5 minutes per size for that 5-20%, which a scale-to-zero worker would pay on every cold start.
 
 ## What was changed for FastFrames-S (see `git diff`)
 

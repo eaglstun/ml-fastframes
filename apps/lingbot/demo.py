@@ -64,10 +64,13 @@ def parse_size(text):
     return width, height
 
 
-def examples_from(root):
-    """Read upstream example images/prompts; no bundled/private demo assets."""
+def examples_from(root, scenes=None):
+    """Read upstream example images/prompts (``<root>/examples``), or the scenes in ``scenes``.
+
+    A scene is ``<name>/image.jpg`` + ``prompt.txt``, with an optional one-line ``label.txt``.
+    """
     examples = {}
-    for directory in sorted(Path(root, "examples").glob("*")):
+    for directory in sorted((Path(scenes) if scenes else Path(root, "examples")).glob("*")):
         image = directory / "image.jpg"
         prompt = directory / "prompt.txt"
         if not image.is_file() or not prompt.is_file():
@@ -77,7 +80,9 @@ def examples_from(root):
         text = prompt.read_text().strip()
         if not text or len(text) > 1600:
             continue
-        examples[directory.name] = {"id": directory.name, "label": f"Scene {directory.name}",
+        label_file = directory / "label.txt"
+        label = label_file.read_text().strip()[:80] if label_file.is_file() else f"Scene {directory.name}"
+        examples[directory.name] = {"id": directory.name, "label": label,
                                     "prompt": text, "image_url": f"/examples/{directory.name}.jpg",
                                     "path": image}
     return examples
@@ -99,8 +104,17 @@ def prepare_image(raw, size=DEFAULT_SIZE):
         raise ValueError("Could not read this image; use JPEG, PNG or WebP") from exc
 
 
-def start_arguments(payload, examples, size=DEFAULT_SIZE, sizes=None):
-    """Validated start request; ``size``: the default, ``sizes``: what a visitor may choose."""
+def start_arguments(payload, examples, size=DEFAULT_SIZE, sizes=None, public=False):
+    """Validated start request; ``size``: the default, ``sizes``: what a visitor may choose.
+
+    ``public`` (``--public``, the hosted demo): only the bundled scenes, each with its own prompt, so
+    strangers can't put their uploads or text through a GPU that someone else pays for.
+    """
+    if public:
+        example = payload.get("example")
+        if not isinstance(example, str) or example not in examples:
+            raise ValueError("Choose one of the scenes")
+        payload = {"example": example, "prompt": examples[example]["prompt"], "seed": payload.get("seed", 0)}
     requested = payload.get("size")
     if requested is not None:
         sizes = [tuple(s) for s in (sizes or [size])]
@@ -216,7 +230,8 @@ class DemoApplication:
         if kind == "start":
             # Validate before reserving the GPU; private inputs aren't broadcast.
             config = self.pool.config
-            args = start_arguments(payload, self.examples, config.get("size", DEFAULT_SIZE), config.get("sizes"))
+            args = start_arguments(payload, self.examples, config.get("size", DEFAULT_SIZE), config.get("sizes"),
+                                   public=bool(config.get("public")))
             await room.start(websocket, connection_id, args)
         elif kind == "join_queue":
             await room.join(connection_id)
@@ -395,6 +410,10 @@ class DemoApplication:
             return None
         if request.headers.get("Upgrade"):
             return response(404, b"Not found", "text/plain")
+        if path == "/ping":
+            # RunPod load-balancer health check: 204 while the model loads, 200 once it can serve. The
+            # balancer only routes visitors to a worker answering 200.
+            return response(200 if self.pool.ready else 204, b"" if not self.pool.ready else b'{"ready":true}')
         if path == "/api/health":
             return response(200, json.dumps({"ready": self.pool.ready, "gpus": self.pool.config["gpus"],
                                              "busy": self.waiting_room.owner is not None}).encode())
@@ -426,9 +445,25 @@ def response(status, body, mime="application/json"):
                              "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}), body)
 
 
+async def preload(app, size):
+    """Load the weights and condition the first scene before any visitor arrives (``--preload``)."""
+    example = next(iter(app.examples.values()))
+    started = time.perf_counter()
+    try:
+        await app._call("start", prompt=example["prompt"], seed=0,
+                        image=prepare_image(example["path"].read_bytes(), size), size=list(size))
+        await app._call("stop")
+    except Exception:
+        LOGGER.exception("Preload failed")
+        raise
+    LOGGER.info("Preloaded in %.1f s; /ping now answers 200", time.perf_counter() - started)
+
+
 async def run(args):
-    app = DemoApplication(WorkerPool(vars(args)), examples_from(args.lingbot_root), idle_seconds=args.idle_timeout,
-                          save_dir=args.save_dir or None)
+    app = DemoApplication(WorkerPool(vars(args)), examples_from(args.lingbot_root, args.examples_dir),
+                          idle_seconds=args.idle_timeout, save_dir=args.save_dir or None)
+    if not app.examples:
+        raise SystemExit("no scenes found (each needs image.jpg and prompt.txt)")
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
     for signum in (signal.SIGINT, signal.SIGTERM):
@@ -437,6 +472,10 @@ async def run(args):
         async with serve(app.websocket, args.host, args.port, process_request=app.http, compression=None,
                          max_size=12 * 1024 * 1024, max_queue=16, ping_interval=20, ping_timeout=60):
             print(f"LingBot 1.3B · {args.gpus} GPU(s) · http://{args.host}:{args.port}", flush=True)
+            if args.preload:
+                warm = asyncio.create_task(preload(app, args.size))
+                # A worker that can't load must exit, so RunPod replaces it instead of billing a dud
+                warm.add_done_callback(lambda task: task.cancelled() or task.exception() is None or stop.set())
             await stop.wait()
             await app.shutdown()
     finally:
@@ -481,6 +520,15 @@ def main():
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument("--lingbot-root", default=os.environ.get("LINGBOT_WORLD_ROOT"))
+    parser.add_argument("--examples-dir", metavar="DIR", help="scenes to offer (<name>/image.jpg + prompt.txt "
+                        "[+ label.txt]) instead of the upstream examples")
+    parser.add_argument("--public", action="store_true",
+                        help="hosted demo: offer only the scenes with their own prompts (no uploads or custom text)")
+    parser.add_argument("--eager", action="store_true",
+                        help="CUDA: skip torch.compile, CUDA graphs and the warm-up chunks (a cold start in seconds "
+                             "instead of minutes, ~5-20%% slower chunks; MAC.md#hosted-demo)")
+    parser.add_argument("--preload", action="store_true",
+                        help="load the model at startup; /ping answers 204 until it is ready, then 200")
     parser.add_argument("--checkpoint-dir", default="checkpoints")
     parser.add_argument("--lingbot-checkpoint", help="official 1.3B DiT directory")
     parser.add_argument("--assets-dir", help="shared T5/tokenizer/VAE directory")
