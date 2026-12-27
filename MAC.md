@@ -830,6 +830,22 @@ Measured with `torch.mps.driver_allocated_memory()` and `footprint`: the steady-
 17.9 GB instead of 20.0 GB. The process footprint runs ~4-7 GB above the driver number, mostly MPS's
 own per-shape graph state, which `empty_cache()` can't return.
 
+### Measured dead end: batching the KV cache eviction
+
+`FastFramesLingBot._evict` shifts the cache with one copy per layer and band. A single Metal dispatch over
+all 30 layers (#28, not merged) gave the same bits and used no extra memory, but eviction is too small a
+part of a chunk to matter. Synchronized steady-state medians on an M4 Max:
+
+| Size    | Per-layer copies | One Metal dispatch |
+| ------- | ---------------: | -----------------: |
+| 416x240 |          4.34 ms |            2.70 ms |
+| 576x320 |          5.15 ms |            4.60 ms |
+| 832x464 |         10.14 ms |            9.51 ms |
+
+Over six warmed AB/BA pairs of a 416x240 clip (~13 s of generation), Metal won three, and whichever path
+ran first won every pair. One strided PyTorch copy across all layers was far worse: 79 ms at 832x464 and up
+to 1 GiB more driver memory.
+
 ### Fused BF16 `RMSNorm` on MPS
 
 `fastframes/wan/mps_rmsnorm.py` fuses `WanRMSNorm` (`fastframes/wan/model.py`) and LingBot's
