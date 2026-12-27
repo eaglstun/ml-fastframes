@@ -17,9 +17,10 @@ The iPad mirrors the cache: it computes its own camera rows from its slice of th
 evicts like ``FastFramesLingBot._evict``, zeroes on restart, and receives the refined rows of each
 chunk (``sync_rows``; the demo does it between turns) and the text K/V of each prompt.
 
-The exchange hides behind attention: once a block's own K/V are on their way, both sides attend over
-the cache's older rows while the other side's are in flight, then over this chunk's rows, and merge the
-two by their log-sum-exp (``overlap``; the first chunk, with no older rows, waits as before).
+On this side the exchange hides behind attention: once a block's own K/V are on their way, this Mac
+attends over the cache's older rows while the iPad's are in flight, then over this chunk's rows, and
+merges the two by their log-sum-exp (``overlap``; the first chunk, with no older rows, waits as before).
+The iPad did too until exo-touch #10; it now ignores the pass's ``overlap`` and waits for each block's K/V.
 
 Frames both ways: little-endian u32 header length, a JSON header
 ``{"op", "layer", "meta", "arrays": [{"name", "shape", "dtype"}]}``, then the arrays' bytes in order.
@@ -225,8 +226,8 @@ class IPadAssist:
     def attach(cls, pipe, host, port=DEFAULT_PORT, share=0.55, adaptive=True, overlap=True, kv_bits=16):
         """Connect, send the weights, and route ``pipe``'s DiT passes and cache events through the iPad.
         ``share``: the iPad's starting fraction of the tokens; ``adaptive`` rebalances it every chunk;
-        ``overlap`` hides the K/V exchange behind attention over the older cache rows; ``kv_bits`` (8 or 16)
-        is how the K/V cross the link."""
+        ``overlap`` hides the K/V exchange behind this Mac's attention over the older cache rows; ``kv_bits``
+        (8 or 16) is how the K/V cross the link."""
         assist = cls(pipe, host, port, share, adaptive, overlap, kv_bits)
         dit = pipe.dit
         assist._originals = {name: getattr(dit, name) for name in ("_run", "begin_chunk", "set_context")}
