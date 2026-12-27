@@ -4,6 +4,7 @@
 [![arXiv](https://img.shields.io/badge/arXiv-2611.23226-b31b1b.svg)](https://arxiv.org/abs/2611.23226)
 [![FastFrames-S](https://img.shields.io/badge/%F0%9F%A4%97_Model-FastFrames--S-yellow)](https://huggingface.co/apple/FastFrames-S)
 [![FastFrames-L](https://img.shields.io/badge/%F0%9F%A4%97_Model-FastFrames--L-yellow)](https://huggingface.co/apple/FastFrames-L)
+[![Live demo](https://img.shields.io/badge/Live_demo-World_Explorer-7cf0c5)](https://eaglstun.github.io/ml-fastframes/)
 
 > **This fork adds Apple Silicon (MPS) support for FastFrames-S text-to-video and the LingBot
 > camera-control demo.** On an M4 Max, T2V takes ~45-50 s per 81-frame 480p video with ~18 GB peak
@@ -13,6 +14,11 @@
 > [Apple Silicon](#apple-silicon-mps) and [MAC.md](MAC.md). Everything else is upstream
 > [apple-aiml-research/ml-fastframes](https://github.com/apple-aiml-research/ml-fastframes) and
 > still targets Linux + NVIDIA.
+>
+> **Try it in a browser:** the [World Explorer](https://eaglstun.github.io/ml-fastframes/) steers
+> LingBot 1.3B live on one serverless RTX PRO 6000 (~0.6 s per 1 s chunk). Pick a start image and
+> walk with W/A/S/D/Q/E. A sleeping GPU takes a minute or two to wake. Setup and costs are in
+> [apps/lingbot/cloud/README.md](apps/lingbot/cloud/README.md).
 
 This repository contains the official implementation of _FastFrames: Video Generation at
 Interactive Latency_. We release [FastFrames-S](https://huggingface.co/apple/FastFrames-S)

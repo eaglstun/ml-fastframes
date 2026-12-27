@@ -25,6 +25,10 @@ targets Linux + NVIDIA.
 - `apps/lingbot/web/`: TypeScript source of the demo page (`src/app.ts`). It compiles to
   `apps/lingbot/static/app.js`, which is committed: edit the `.ts`, then `npm run build` and
   `npm run verify` there. `npm run e2e` drives a running demo in headless Chrome.
+- `apps/lingbot/cloud/` + `apps/lingbot/site/`: the hosted World Explorer (GitHub Pages → gateway on the
+  pinecone droplet → RunPod serverless). Read `apps/lingbot/cloud/README.md` first: it bills real money
+  (log spend in `deploy/runpod/ledger.jsonl` before creating anything). The worker runs `boot.sh` from
+  GitHub at `FF_REF`, so pushing to that ref changes production on the next cold start.
 
 ## Environment
 

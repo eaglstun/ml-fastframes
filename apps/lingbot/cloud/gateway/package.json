@@ -1,0 +1,14 @@
+{
+  "name": "fastframes-demo-gateway",
+  "private": true,
+  "description": "WebSocket gateway between the GitHub Pages LingBot demo and its RunPod serverless worker",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server.mjs",
+    "dev": "node --env-file-if-exists=.env.dev --watch server.mjs"
+  },
+  "dependencies": {
+    "ws": "8.18.3"
+  }
+}

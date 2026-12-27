@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FastFrames World Explorer</title>
+  <meta name="description" content="Steer a camera through a world that a video model generates as you move: LingBot-World 1.3B with FastFrames, running on a serverless GPU.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+    { "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    } }
+  </script>
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <span class="mark" aria-hidden="true"></span>
+      <div>
+        <h1>World Explorer</h1>
+        <p class="sub">LingBot-World 1.3B · FastFrames · one serverless GPU</p>
+      </div>
+    </div>
+    <div class="gpu-pill" id="gpuPill" title="Shared GPU status">
+      <span class="dot"></span><span id="gpuLabel">Checking GPU…</span>
+    </div>
+  </header>
+
+  <main>
+    <section class="intro" id="intro">
+      <p class="lede">Pick a place. A video model will <em>dream up</em> what lies ahead as you walk and turn,
+        one second of video at a time, in a world that doesn't exist until you look at it.</p>
+      <div class="scenes" id="scenes" role="list"></div>
+      <p class="fine">One person explores at a time; others wait in a short line. A sleeping GPU takes about
+        2–3 minutes to wake up. Sessions end after 90 seconds without input.</p>
+    </section>
+
+    <section class="explore" id="explore" hidden>
+      <div class="stage-wrap">
+        <div class="stage" id="stage">
+          <canvas id="frame" width="832" height="464" aria-label="Generated video"></canvas>
+          <div class="overlay" id="overlay">
+            <div class="spinner" aria-hidden="true"></div>
+            <p id="overlayTitle">Connecting…</p>
+            <p class="overlay-sub" id="overlaySub"></p>
+          </div>
+          <div class="hud">
+            <span id="sceneName"></span>
+            <span class="hud-right"><span id="hudAction">—</span> · <span id="hudLatency">— ms</span></span>
+          </div>
+          <div class="horizon" title="World horizon: each world lasts 60 seconds of generated video">
+            <div class="horizon-fill" id="horizonFill"></div>
+          </div>
+        </div>
+        <div class="toast" id="toast" role="status" hidden></div>
+      </div>
+
+      <aside class="panel">
+        <div class="map-head">
+          <h2>Steering map</h2>
+          <div class="seg" role="group" aria-label="Map view">
+            <button type="button" data-view="chase" class="on">Chase</button>
+            <button type="button" data-view="eye">Explorer's eye</button>
+          </div>
+        </div>
+        <div class="map" id="map"><canvas id="mapCanvas"></canvas></div>
+        <p class="map-note">The start image lifted into 3D by a depth estimate. The frustum is the camera the
+          model is told to follow: 12° per turn, a few steps per move. Everything past the first frame is generated.</p>
+
+        <div class="pad" aria-label="Camera controls">
+          <button type="button" class="key" data-action="yaw_left" aria-label="Turn left">⟲<small>Q / ←</small></button>
+          <button type="button" class="key" data-action="forward" aria-label="Walk forward">▲<small>W / ↑</small></button>
+          <button type="button" class="key" data-action="yaw_right" aria-label="Turn right">⟳<small>E / →</small></button>
+          <button type="button" class="key" data-action="left" aria-label="Step left">◀<small>A</small></button>
+          <button type="button" class="key" data-action="backward" aria-label="Walk backward">▼<small>S / ↓</small></button>
+          <button type="button" class="key" data-action="right" aria-label="Step right">▶<small>D</small></button>
+        </div>
+        <p class="hint">Hold a key to keep moving. Let go and the world waits for you.</p>
+
+        <dl class="stats">
+          <div><dt>Model time</dt><dd id="statModel">—</dd></div>
+          <div><dt>Input → first frame</dt><dd id="statTotal">—</dd></div>
+          <div><dt>Seconds generated</dt><dd id="statSeconds">0</dd></div>
+          <div><dt>GPU budget today</dt><dd id="statBudget">—</dd></div>
+        </dl>
+        <div class="actions">
+          <button type="button" class="btn" id="restartBtn">Restart scene</button>
+          <button type="button" class="btn ghost" id="backBtn">Choose another place</button>
+        </div>
+      </aside>
+    </section>
+
+    <section class="about">
+      <h2>What's running</h2>
+      <p><a href="https://github.com/robbyant/lingbot-world-v2">LingBot-World</a> 1.3B is a camera-conditioned
+        video world model: give it a picture and a camera path and it generates the video you'd see. The
+        <a href="https://github.com/apple-aiml-research/ml-fastframes">FastFrames</a> release makes it
+        fast enough to steer live, with a KV refinement network and a pixel decoder in place of the VAE.
+        This page talks to one RTX PRO 6000 on <a href="https://www.runpod.io/serverless-gpu">RunPod Serverless</a>
+        that sleeps when nobody is exploring. It makes a one-second chunk (16 frames, 832×464) in about
+        0.6 s, so while you hold a key the next chunk is being generated as the current one plays.</p>
+      <p class="fine">Start images made with Z-Image Turbo, depth by Depth Anything V2. LingBot-World weights are
+        CC BY-NC-SA 4.0 (non-commercial). Source for this demo, the worker, and the Apple Silicon port:
+        <a href="https://github.com/eaglstun/ml-fastframes/tree/main/apps/lingbot/cloud">eaglstun/ml-fastframes</a>.
+        Nothing you do here is recorded.</p>
+    </section>
+  </main>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

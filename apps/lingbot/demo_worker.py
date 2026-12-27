@@ -55,6 +55,9 @@ def _worker(rank, config, commands, replies, rendezvous):
     pipe = None
     device = default_device()
     cuda = device.type == "cuda"
+    # --eager (the hosted demo): a serverless cold start can't afford minutes of compilation and autotuning
+    # for a 5-20% faster chunk (H100 438 vs 362 ms, RTX PRO 6000 596 vs 566 ms at 832x464)
+    compiled = cuda and not config.get("eager")
 
     world = config["gpus"]
     fingerprint = None
@@ -111,7 +114,7 @@ def _worker(rank, config, commands, replies, rendezvous):
                         root / "lingbot-world-v2-1.3b-causal-fast",
                         assets_dir=config.get("assets_dir") or root / "lingbot-world-v2-14b-causal-fast",
                         checkpoint_dir=root / "lingbot-1.3b", world=world, rank=rank,
-                        compile=cuda, graphs=cuda)  # torch.compile/CUDA graphs are CUDA-only here
+                        compile=compiled, graphs=compiled)  # torch.compile/CUDA graphs are CUDA-only here
                     attach_ipad(pipe)
                     keys, camera = KeyboardCamera(), LiveCamera(device=device)
                 next_fingerprint = (hashlib.sha256(request["image"]).hexdigest(), request["prompt"], size)
@@ -122,8 +125,8 @@ def _worker(rank, config, commands, replies, rendezvous):
                         pipe.start(image.convert("RGB"), request["prompt"], seed=request["seed"],
                                    latents=LATENTS, noise="chunk",
                                    exact_condition=config.get("exact_condition"))
-                if fingerprint is None and cuda:
-                    # Eager off CUDA: nothing to compile or capture, so no warm-up chunks.
+                if fingerprint is None and compiled:
+                    # Eager (off CUDA, or --eager): nothing to compile or capture, so no warm-up chunks.
                     # Visit every cache length and both cold/steady decoder shapes twice.
                     for _ in range(2):
                         keys.reset()

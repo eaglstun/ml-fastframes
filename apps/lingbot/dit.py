@@ -33,10 +33,10 @@ from dataclasses import dataclass
 import torch
 import torch.distributed as dist
 import torch.nn.functional as F
-from torch.nn.attention import SDPBackend, sdpa_kernel
 
-from fastframes.device import synchronize
+from fastframes.device import cudnn_attention, synchronize
 from fastframes.wan.attention import attention as _ff_attention
+from fastframes.wan.mps_rmsnorm import try_rms_norm
 
 from .conditioning import CHUNK, LATENT_HEIGHT, LATENT_WIDTH
 from .mps_rope import try_rope
@@ -96,6 +96,10 @@ def rope_real(value, table):
 
 
 def rms_norm(value, module):
+    if value.device.type == "mps":
+        normed = try_rms_norm(value, module.weight, module.eps)
+        if normed is not None:
+            return normed
     normed = value.float() * torch.rsqrt(value.float().square().mean(-1, keepdim=True) + module.eps)
     return normed.to(value.dtype) * module.weight
 
@@ -114,7 +118,7 @@ def attention(query, key, value, split=1):
         return _ff_attention(query, key, value).to(query.dtype)
     q = query.transpose(1, 2)
     if split == 1:
-        with sdpa_kernel(SDPBackend.CUDNN_ATTENTION):
+        with cudnn_attention():
             return F.scaled_dot_product_attention(q, key.transpose(1, 2), value.transpose(1, 2)).transpose(1, 2)
     _, length, heads, dim = key.shape
     k = key.reshape(split, length // split, heads, dim).transpose(1, 2)

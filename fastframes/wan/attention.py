@@ -7,8 +7,8 @@ import os
 
 import torch
 import torch.nn.functional as F
-from torch.nn.attention import SDPBackend, sdpa_kernel
 
+from ..device import cudnn_attention
 from . import mps_flash_attention
 
 __all__ = ["attention", "cross_attention", "set_cross_attention_backend"]
@@ -46,7 +46,7 @@ def attention(q, k, v, causal=False, dropout_p=0.0, backend="cudnn"):
     elif backend == "auto" or not q.is_cuda:
         out = F.scaled_dot_product_attention(q, k, v, is_causal=causal, dropout_p=dropout_p)
     else:
-        with sdpa_kernel(SDPBackend.CUDNN_ATTENTION):
+        with cudnn_attention():
             out = F.scaled_dot_product_attention(q, k, v, is_causal=causal, dropout_p=dropout_p)
     return out.transpose(1, 2).contiguous().to(out_dtype)
 

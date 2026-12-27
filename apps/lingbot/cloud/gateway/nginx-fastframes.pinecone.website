@@ -1,0 +1,36 @@
+# /etc/nginx/sites-available/fastframes.pinecone.website (symlink into sites-enabled)
+# Proxy-only vhost for the World Explorer gateway on loopback :3011, on the *.pinecone.website
+# wildcard cert (no certbot), same shape as bardtown-llm.pinecone.website.
+server {
+    listen 80;
+    listen [::]:80;
+    server_name fastframes.pinecone.website;
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    http2 on;
+    server_name fastframes.pinecone.website;
+
+    ssl_certificate     /etc/nginx/ssl/pinecone-wildcard/fullchain.pem;
+    ssl_certificate_key /etc/nginx/ssl/pinecone-wildcard/privkey.pem;
+
+    access_log /var/log/nginx/fastframes.access.log;
+    error_log  /var/log/nginx/fastframes.error.log;
+
+    location / {
+        proxy_pass http://127.0.0.1:3011;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        # A session is a long-lived socket; the gateway pings every 20 s and ends idle ones itself
+        proxy_read_timeout 900s;
+        proxy_send_timeout 900s;
+        proxy_buffering off;
+    }
+}
