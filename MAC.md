@@ -858,6 +858,25 @@ Over six warmed AB/BA pairs of a 416x240 clip (~13 s of generation), Metal won t
 ran first won every pair. One strided PyTorch copy across all layers was far worse: 79 ms at 832x464 and up
 to 1 GiB more driver memory.
 
+### Measured dead end: caching the timestep modulation
+
+Every LingBot block adds the timestep projection to its own modulation weights (`_block` in
+`apps/lingbot/dit.py`). With frozen weights those sums are the same in every chunk, so a prototype computed
+them once per block and timestep and reused them. The bits matched, but the additions are too cheap to
+matter. Medians for block 0 on an M4 Max, sixteen alternating samples per path (`974f473` baseline):
+
+| Size    | Cached frames | Recomputed |     Reused | Reuse faster |
+| ------- | ------------: | ---------: | ---------: | -----------: |
+| 416x240 |             4 |  15.267 ms |  15.270 ms |         6/16 |
+| 416x240 |            18 |  19.498 ms |  19.487 ms |         8/16 |
+| 576x320 |             4 |  28.326 ms |  28.406 ms |         6/16 |
+| 576x320 |            18 |  52.137 ms |  51.908 ms |        10/16 |
+| 832x464 |             4 |  66.992 ms |  66.964 ms |        10/16 |
+| 832x464 |            18 | 220.762 ms | 231.775 ms |         6/16 |
+
+The last row was too noisy to call a slowdown. The prototype also skipped the invalidation a real cache
+would need when weights change, which favored reuse, and it held 7.4 MB more live memory.
+
 ### Fused BF16 `RMSNorm` on MPS
 
 `fastframes/wan/mps_rmsnorm.py` fuses `WanRMSNorm` (`fastframes/wan/model.py`) and LingBot's
